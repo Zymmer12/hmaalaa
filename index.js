@@ -42,82 +42,84 @@ app.post('/line-webhook', (req, res) => {
 
   // ตอบ 200 OK ทันที
   res.sendStatus(200);
+});
 
-  // ---- คิวระบบวน 10 ลำดับ ----
-  const MAX_QUEUE = 10;
-  let queue = Array(MAX_QUEUE).fill(null); // [ {name, userId} ... ]
-  let currentIndex = 0; // คิวที่ active
+// ---- คิวระบบวน 10 ลำดับ ----
+const MAX_QUEUE = 10;
+let queue = Array(MAX_QUEUE).fill(null); // [ {name, userId} ... ]
+let currentIndex = 0; // คิวที่ active
+// ---- ลูกค้าจองคิว ----
+app.post("/customer/book", async (req, res) => {
+  const { name, userId } = req.body;
+  if (!name || !userId) return res.status(400).send("Missing data");
 
-  app.use(express.static("public"));
+  // หาลำดับว่าง
+  let index = queue.findIndex(q => q === null);
+  if (index === -1) index = 0; // ถ้าเต็มวนกลับ
 
+  queue[index] = { name, userId };
 
-    // ---- ลูกค้าจองคิว ----
-    app.post("/customer/book", async (req, res) => {
-      const { name, userId } = req.body;
-      if (!name || !userId) return res.status(400).send("Missing data");
+  // แจ้งร้านว่ามีคนจอง
+  try {
+    await axios.post(
+      "https://api.line.me/v2/bot/message/push",
+      {
+        to: STORE_USER_ID,
+        messages: [
+          { type: "text", text: `ลูกค้า ${name} จองคิว #${index+1}` }
+        ]
+      },
+      { headers: { Authorization: `Bearer ${CHANNEL_ACCESS_TOKEN}` } }
+    );
+  } catch (err) {
+    console.error("LINE push error:", err.message);
+  }
 
-      // หาลำดับว่าง
-      let index = queue.findIndex(q => q === null);
-      if (index === -1) index = 0; // ถ้าเต็มวนกลับ
+  res.send({ queueNumber: index+1 });
+});
 
-      queue[index] = { name, userId };
+// ---- ร้านกดเสร็จสิ้นคิว ----
+app.post("/store/next", async (req, res) => {
+  const finishedIndex = currentIndex;
 
-      // แจ้งร้านว่ามีคนจอง
-      try {
-        await axios.post(
-          "https://api.line.me/v2/bot/message/push",
-          {
-            to: STORE_USER_ID,
-            messages: [
-              { type: "text", text: `ลูกค้า ${name} จองคิว #${index+1}` }
-            ]
-          },
-          { headers: { Authorization: `Bearer ${CHANNEL_ACCESS_TOKEN}` } }
-        );
-      } catch (err) {
-        console.error("LINE push error:", err.message);
-      }
+  if (!queue[finishedIndex]) return res.status(400).send("No active queue");
 
-      res.send({ queueNumber: index+1 });
-    });
+  const finishedCustomer = queue[finishedIndex];
 
-    // ---- ร้านกดเสร็จสิ้นคิว ----
-    app.post("/store/next", async (req, res) => {
-      const finishedIndex = currentIndex;
+  // แจ้งลูกค้า finished / ถึงคิว
+  const nextIndex = (currentIndex + 1) % MAX_QUEUE;
+  const nextCustomer = queue[nextIndex];
 
-      if (!queue[finishedIndex]) return res.status(400).send("No active queue");
+  // แจ้งลูกค้าใหม่
+  if (nextCustomer) {
+    try {
+      await axios.post(
+        "https://api.line.me/v2/bot/message/push",
+        {
+          to: nextCustomer.userId,
+          messages: [
+            { type: "text", text: `คิวของคุณถึงแล้ว! โปรดมาที่ร้าน.` }
+          ]
+        },
+        { headers: { Authorization: `Bearer ${CHANNEL_ACCESS_TOKEN}` } }
+      );
+    } catch (err) { console.error(err.message); }
+  }
 
-      const finishedCustomer = queue[finishedIndex];
+  // ล้างคิวที่เสร็จแล้ว
+  queue[finishedIndex] = null;
+  currentIndex = nextIndex;
 
-      // แจ้งลูกค้า finished / ถึงคิว
-      const nextIndex = (currentIndex + 1) % MAX_QUEUE;
-      const nextCustomer = queue[nextIndex];
+  res.send({ nextQueueIndex: currentIndex+1 });
+});
 
-      // แจ้งลูกค้าใหม่
-      if (nextCustomer) {
-        try {
-          await axios.post(
-            "https://api.line.me/v2/bot/message/push",
-            {
-              to: nextCustomer.userId,
-              messages: [
-                { type: "text", text: `คิวของคุณถึงแล้ว! โปรดมาที่ร้าน.` }
-              ]
-            },
-            { headers: { Authorization: `Bearer ${CHANNEL_ACCESS_TOKEN}` } }
-          );
-        } catch (err) { console.error(err.message); }
-      }
+// ---- ดูคิวลูกค้า ----
+app.get("/customer/queue", (req, res) => res.json(queue));
 
-      // ล้างคิวที่เสร็จแล้ว
-      queue[finishedIndex] = null;
-      currentIndex = nextIndex;
+// ---- ดูคิวร้าน ----
+app.get("/store/queue", (req, res) => res.json(queue));
 
-      res.send({ nextQueueIndex: currentIndex+1 });
-    });
-
-    // ---- ดูคิวลูกค้า ----
-    app.get("/customer/queue", (req, res) => res.json(queue));
-
-    // ---- ดูคิวร้าน ----
-    app.get("/store/queue", (req, res) => res.json(queue));
+// Start server
+app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+});
