@@ -1,63 +1,64 @@
-<!doctype html>
-<html lang="th">
+<!DOCTYPE html>
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>หน้าร้าน - คิวหม่าล่า</title>
-  <style>
-    body { font-family: Arial, sans-serif; padding: 20px; }
-    h1 { text-align: center; }
-    .queue-item { display: flex; justify-content: space-between; margin-bottom: 6px; padding: 8px 12px; background: #f1f1f1; border-radius: 4px; }
-    .complete-btn { padding: 4px 10px; border: none; border-radius: 4px; background: #2196F3; color: white; cursor: pointer; }
-    .complete-btn:hover { background: #1976d2; }
-  </style>
+<meta charset="UTF-8">
+<title>ร้านคิวหม่าล่า</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>หน้าร้าน - จัดการคิว</h1>
-  <div id="msg"></div>
-  <h2>คิวปัจจุบัน</h2>
-  <div id="queueList"></div>
+<h1>ร้านคิวหม่าล่า - จัดการคิว</h1>
+<button id="nextBtn">คิวถัดไป</button>
+<ul id="queueList" class="store"></ul>
 
-  <script>
-    const queueDiv = document.getElementById('queueList');
-    const msgDiv = document.getElementById('msg');
+<script>
+const queueList = document.getElementById("queueList");
+const nextBtn = document.getElementById("nextBtn");
 
-    async function fetchQueue() {
-      const res = await fetch('/api/queue');
-      const j = await res.json();
-      const queue = j.queue || [];
-      queueDiv.innerHTML = '';
+async function loadQueue() {
+  const res = await fetch("/store/queue");
+  const data = await res.json();
+  queueList.innerHTML = data.map((q,i) => 
+    q ? `<li class="${i===0?'active':''}">#${i+1} ${q.name}</li>` : `<li>#${i+1} ว่าง</li>`).join("");
+}
 
-      queue.forEach(item => {
-        const div = document.createElement('div');
-        div.className = 'queue-item';
-        div.innerHTML = `หมายเลข ${item.number} <button class="complete-btn" onclick="completeNumber(${item.number})">เสร็จแล้ว</button>`;
-        queueDiv.appendChild(div);
-      });
-    }
+nextBtn.addEventListener("click", async () => {
+  await fetch("/store/next", { method: "POST" });
+  loadQueue();
+});
 
-    async function completeNumber(number) {
-      try {
-        const res = await fetch('/api/complete', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ number })
-        });
-        const j = await res.json();
-        if (j.success) {
-          msgDiv.textContent = `หมายเลข ${number} เสร็จเรียบร้อย ✅`;
-        } else {
-          msgDiv.textContent = `ไม่สำเร็จ: ${j.error || 'เกิดข้อผิดพลาด'}`;
-        }
-        fetchQueue();
-      } catch(err) {
-        console.error(err);
-        msgDiv.textContent = 'เกิดข้อผิดพลาด';
-      }
-    }
+loadQueue();
+</script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ร้านคิวหม่าล่า</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>ร้านคิวหม่าล่า - จัดการคิว</h1>
+<button id="nextBtn">คิวถัดไป</button>
+<ul id="queueList" class="store"></ul>
 
-    fetchQueue();
-    setInterval(fetchQueue, 3000);
-  </script>
+<script>
+const queueList = document.getElementById("queueList");
+const nextBtn = document.getElementById("nextBtn");
+
+async function loadQueue() {
+  const res = await fetch("/store/queue");
+  const data = await res.json();
+  queueList.innerHTML = data.map((q,i) => 
+    q ? `<li class="${i===0?'active':''}">#${i+1} ${q.name}</li>` : `<li>#${i+1} ว่าง</li>`).join("");
+}
+
+nextBtn.addEventListener("click", async () => {
+  await fetch("/store/next", { method: "POST" });
+  loadQueue();
+});
+
+loadQueue();
+</script>
 </body>
 </html>

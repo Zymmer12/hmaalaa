@@ -50,64 +50,74 @@ app.post('/line-webhook', (req, res) => {
 
   app.use(express.static("public"));
 
-  // ---- ลูกค้าจองคิว ----
-  app.post("/customer/book", async (req, res) => {
-    const { name, userId } = req.body;
-    if (!name || !userId) return res.status(400).send("Missing data");
 
-    // หาลำดับว่าง
-    let index = queue.findIndex(q => q === null);
-    if (index === -1) index = 0; // ถ้าเต็มวนกลับ
+    // ---- ลูกค้าจองคิว ----
+    app.post("/customer/book", async (req, res) => {
+      const { name, userId } = req.body;
+      if (!name || !userId) return res.status(400).send("Missing data");
 
-    queue[index] = { name, userId };
+      // หาลำดับว่าง
+      let index = queue.findIndex(q => q === null);
+      if (index === -1) index = 0; // ถ้าเต็มวนกลับ
 
-// ==========================
-// API: place booking
-// ==========================
-app.post('/api/book', (req, res) => {
-  const { number } = req.body;
-  if (!number || number < 1 || number > 10)
-    return res.status(400).json({ error: 'เลขต้อง 1–10' });
+      queue[index] = { name, userId };
 
-  db.get('SELECT * FROM queue WHERE number = ?', [number], (err, row) => {
-    if (err) return res.status(500).json({ error: err.message });
-    if (row) return res.json({ error: 'หมายเลขนี้มีคนจองแล้ว' });
+      // แจ้งร้านว่ามีคนจอง
+      try {
+        await axios.post(
+          "https://api.line.me/v2/bot/message/push",
+          {
+            to: STORE_USER_ID,
+            messages: [
+              { type: "text", text: `ลูกค้า ${name} จองคิว #${index+1}` }
+            ]
+          },
+          { headers: { Authorization: `Bearer ${CHANNEL_ACCESS_TOKEN}` } }
+        );
+      } catch (err) {
+        console.error("LINE push error:", err.message);
+      }
 
-    db.run('INSERT INTO queue (number) VALUES (?)', [number], function (err2) {
-      if (err2) return res.status(500).json({ error: err2.message });
-      res.json({ success: true, number });
+      res.send({ queueNumber: index+1 });
     });
-  });
-});
 
-// ==========================
-// API: get queue
-// ==========================
-app.get('/api/queue', (req, res) => {
-  db.all('SELECT number FROM queue ORDER BY id ASC', [], (err, rows) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({ queue: rows || [] });
-  });
-});
+    // ---- ร้านกดเสร็จสิ้นคิว ----
+    app.post("/store/next", async (req, res) => {
+      const finishedIndex = currentIndex;
 
-// ==========================
-// API: complete current (shop)
-// ==========================
-app.post('/api/complete', (req, res) => {
-  db.get('SELECT * FROM queue ORDER BY id ASC LIMIT 1', (err, row) => {
-    if (err) return res.status(500).json({ error: err.message });
-    if (!row) return res.json({ error: 'ไม่มีคิว' });
+      if (!queue[finishedIndex]) return res.status(400).send("No active queue");
 
-    db.run('DELETE FROM queue WHERE id = ?', [row.id], (err2) => {
-      if (err2) return res.status(500).json({ error: err2.message });
-      res.json({ success: true, completed: row.number });
+      const finishedCustomer = queue[finishedIndex];
+
+      // แจ้งลูกค้า finished / ถึงคิว
+      const nextIndex = (currentIndex + 1) % MAX_QUEUE;
+      const nextCustomer = queue[nextIndex];
+
+      // แจ้งลูกค้าใหม่
+      if (nextCustomer) {
+        try {
+          await axios.post(
+            "https://api.line.me/v2/bot/message/push",
+            {
+              to: nextCustomer.userId,
+              messages: [
+                { type: "text", text: `คิวของคุณถึงแล้ว! โปรดมาที่ร้าน.` }
+              ]
+            },
+            { headers: { Authorization: `Bearer ${CHANNEL_ACCESS_TOKEN}` } }
+          );
+        } catch (err) { console.error(err.message); }
+      }
+
+      // ล้างคิวที่เสร็จแล้ว
+      queue[finishedIndex] = null;
+      currentIndex = nextIndex;
+
+      res.send({ nextQueueIndex: currentIndex+1 });
     });
-  });
-});
 
-// ==========================
-// Start server
-// ==========================
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+    // ---- ดูคิวลูกค้า ----
+    app.get("/customer/queue", (req, res) => res.json(queue));
+
+    // ---- ดูคิวร้าน ----
+    app.get("/store/queue", (req, res) => res.json(queue));

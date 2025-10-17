@@ -1,57 +1,112 @@
-  <!doctype html>
-  <html>
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>จองคิว - คิวหม่าล่า</title>
-    <link rel="stylesheet" href="/style.css" />
-  </head>
-  <body>
-    <div class="container">
-      <h1>จองคิว - คิวหม่าล่า</h1>
-      <p>กดเลือกหมายเลขคิวของคุณ (1–10):</p>
-      <div id="buttons"></div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>จองคิวคิวหม่าล่า</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>จองคิวคิวหม่าล่า</h1>
+<form id="bookingForm">
+  <button type="submit">จองคิว</button>
+</form>
 
-      <div id="result"></div>
+<h2>คิวปัจจุบัน</h2>
+<ul id="queueList" class="customer"></ul>
 
-      <h2>สถานะคิวปัจจุบัน</h2>
-      <ul id="queueList"></ul>
-    </div>
+<script>
+const form = document.getElementById("bookingForm");
+const queueList = document.getElementById("queueList");
+const userIdInput = document.getElementById("userId");
 
-    <script>
-      const buttonsDiv = document.getElementById('buttons');
-      for(let i=1;i<=10;i++){
-        const btn = document.createElement('button');
-        btn.textContent = i;
-        btn.onclick = async () => {
-          const res = await fetch('/api/book', {
-            method:'POST',
-            headers:{'Content-Type':'application/json'},
-            body: JSON.stringify({ number: i })
-          });
-          const j = await res.json();
-          document.getElementById('result').textContent = j.success
-            ? `คุณจองคิวหมายเลข ${j.number} เรียบร้อยแล้ว ✅`
-            : `ผิดพลาด: ${j.error}`;
-          fetchQueue();
-        };
-        buttonsDiv.appendChild(btn);
-      }
+const params = new URLSearchParams(window.location.search);
+const userId = params.get("userId") || "";
+userIdInput.value = userId;
 
-      async function fetchQueue(){
-        const res = await fetch('/api/queue');
-        const j = await res.json();
-        const ul = document.getElementById('queueList');
-        ul.innerHTML = '';
-        j.queue.forEach(item=>{
-          const li = document.createElement('li');
-          li.textContent = `#${item.number}`;
-          ul.appendChild(li);
-        });
-      }
+async function loadQueue() {
+  const res = await fetch("/customer/queue");
+  const data = await res.json();
+  queueList.innerHTML = data.map((q,i) => q ? `<li>#${i+1} ${q.name}</li>` : `<li>#${i+1} ว่าง</li>`).join("");
+}
 
-      setInterval(fetchQueue, 3000);
-      fetchQueue();
-    </script>
-  </body>
-  </html>
+form.addEventListener("submit", async e => {
+  e.preventDefault();
+  const formData = new FormData(form);
+  const payload = Object.fromEntries(formData.entries());
+
+  if (!payload.userId) {
+    alert("กรุณาสแกน QR Code ของ LINE Bot ก่อนจอง");
+    return;
+  }
+
+  await fetch("/customer/book", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(payload)
+  });
+
+  alert("จองคิวเรียบร้อย!");
+  form.reset();
+  loadQueue();
+});
+
+loadQueue();
+</script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>จองคิวคิวหม่าล่า</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>จองคิวคิวหม่าล่า</h1>
+<form id="bookingForm">
+  <button type="submit">จองคิว</button>
+</form>
+
+<h2>คิวปัจจุบัน</h2>
+<ul id="queueList" class="customer"></ul>
+
+<script>
+const form = document.getElementById("bookingForm");
+const queueList = document.getElementById("queueList");
+const userIdInput = document.getElementById("userId");
+
+const params = new URLSearchParams(window.location.search);
+const userId = params.get("userId") || "";
+userIdInput.value = userId;
+
+async function loadQueue() {
+  const res = await fetch("/customer/queue");
+  const data = await res.json();
+  queueList.innerHTML = data.map((q,i) => q ? `<li>#${i+1} ${q.name}</li>` : `<li>#${i+1} ว่าง</li>`).join("");
+}
+
+form.addEventListener("submit", async e => {
+  e.preventDefault();
+  const formData = new FormData(form);
+  const payload = Object.fromEntries(formData.entries());
+
+  if (!payload.userId) {
+    alert("กรุณาสแกน QR Code ของ LINE Bot ก่อนจอง");
+    return;
+  }
+
+  await fetch("/customer/book", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(payload)
+  });
+
+  alert("จองคิวเรียบร้อย!");
+  form.reset();
+  loadQueue();
+});
+
+loadQueue();
+</script>
+</body>
+</html>
