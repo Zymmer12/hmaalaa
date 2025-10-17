@@ -43,38 +43,23 @@ app.post('/line-webhook', (req, res) => {
   // ตอบ 200 OK ทันที
   res.sendStatus(200);
 
-  // process payload หลังจากตอบ 200 แล้ว
-  const events = req.body.events || [];
-  events.forEach(event => {
-    if (event.type === 'message' && event.message.type === 'text') {
-      const replyToken = event.replyToken;
-      fetch('https://api.line.me/v2/bot/message/reply', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${LINE_CHANNEL_ACCESS_TOKEN}`
-        },
-        body: JSON.stringify({
-          replyToken: replyToken,
-          messages: [{ type: 'text', text: `คุณส่งข้อความ: ${event.message.text}` }]
-        })
-      }).catch(err => console.error('LINE reply error:', err));
-    }
-  });
-});
+  // ---- คิวระบบวน 10 ลำดับ ----
+  const MAX_QUEUE = 10;
+  let queue = Array(MAX_QUEUE).fill(null); // [ {name, userId} ... ]
+  let currentIndex = 0; // คิวที่ active
 
-// SQLite Setup
-// ==========================
-const db = new sqlite3.Database('./queue.db');
-db.serialize(() => {
-  db.run(`
-    CREATE TABLE IF NOT EXISTS queue (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      number INTEGER,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    )
-  `);
-});
+  app.use(express.static("public"));
+
+  // ---- ลูกค้าจองคิว ----
+  app.post("/customer/book", async (req, res) => {
+    const { name, userId } = req.body;
+    if (!name || !userId) return res.status(400).send("Missing data");
+
+    // หาลำดับว่าง
+    let index = queue.findIndex(q => q === null);
+    if (index === -1) index = 0; // ถ้าเต็มวนกลับ
+
+    queue[index] = { name, userId };
 
 // ==========================
 // API: place booking
