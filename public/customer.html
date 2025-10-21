@@ -1,56 +1,76 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="th">
 <head>
   <meta charset="UTF-8">
-  <title>จองคิวคิวหม่าล่า</title>
-  <link rel="stylesheet" href="style.css">
+  <title>จองคิว</title>
+  <style>
+    body { font-family: Arial; max-width: 600px; margin: auto; padding: 20px; }
+    input, select, button { padding: 10px; margin: 5px 0; width: 100%; }
+    ul { list-style: none; padding-left: 0; }
+  </style>
 </head>
 <body>
-<h1>จองคิวคิวหม่าล่า</h1>
-<form id="bookingForm">
-  <button type="submit">จองคิว</button>
-</form>
+  <h1>จองคิว</h1>
 
-<h2>คิวปัจจุบัน</h2>
-<ul id="queueList" class="customer"></ul>
+  <label>เลือกร้าน:</label>
+  <select id="storeSelect"></select>
 
-<script>
-const form = document.getElementById("bookingForm");
-const queueList = document.getElementById("queueList");
-const userIdInput = document.getElementById("userId");
+  <form id="bookingForm">
+    <input type="text" id="name" placeholder="ชื่อของคุณ" required />
+    <input type="hidden" id="userId" />
+    <button type="submit">จองคิว</button>
+  </form>
 
-const params = new URLSearchParams(window.location.search);
-const userId = params.get("userId") || "";
-userIdInput.value = userId;
+  <h2>คิวปัจจุบัน</h2>
+  <ul id="queueList"></ul>
 
-async function loadQueue() {
-  const res = await fetch("/customer/queue");
-  const data = await res.json();
-  queueList.innerHTML = data.map((q,i) => q ? `<li>#${i+1} ${q.name}</li>` : `<li>#${i+1} ว่าง</li>`).join("");
-}
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const userId = params.get('userId') || 'guest';
+    document.getElementById('userId').value = userId;
 
-form.addEventListener("submit", async e => {
-  e.preventDefault();
-  const formData = new FormData(form);
-  const payload = Object.fromEntries(formData.entries());
+    async function loadStores() {
+      const res = await fetch('/stores');
+      const stores = await res.json();
+      const select = document.getElementById('storeSelect');
+      stores.forEach(s => select.innerHTML += `<option value="${s.id}">${s.name}</option>`);
+    }
 
-  if (!payload.userId) {
-    alert("กรุณาสแกน QR Code ของ LINE Bot ก่อนจอง");
-    return;
-  }
+    loadStores();
 
-  await fetch("/customer/book", {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify(payload)
-  });
+    document.getElementById('bookingForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const name = document.getElementById('name').value;
+      const storeId = document.getElementById('storeSelect').value;
 
-  alert("จองคิวเรียบร้อย!");
-  form.reset();
-  loadQueue();
-});
+      const res = await fetch('/customer/book', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ name, userId, storeId })
+      });
 
-loadQueue();
-</script>
+      const data = await res.json();
+      alert(`คุณได้คิวหมายเลข ${data.queueNumber}`);
+      loadQueue(storeId);
+    });
+
+    async function loadQueue(storeId) {
+      if(!storeId) storeId = document.getElementById('storeSelect').value;
+      const res = await fetch(`/customer/queue?storeId=${storeId}`);
+      const queue = await res.json();
+      const list = document.getElementById('queueList');
+      list.innerHTML = '';
+      queue.forEach(q => list.innerHTML += `<li>#${q.id} ${q.name}</li>`);
+    }
+
+    document.getElementById('storeSelect').addEventListener('change', e => {
+      loadQueue(e.target.value);
+    });
+
+    setInterval(() => {
+      const storeId = document.getElementById('storeSelect').value;
+      loadQueue(storeId);
+    }, 5000);
+  </script>
 </body>
 </html>

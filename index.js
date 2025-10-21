@@ -1,3 +1,6 @@
+// ==========================
+// Dependencies
+// ==========================
 const express = require('express');
 const bodyParser = require('body-parser');
 const path = require('path');
@@ -5,21 +8,45 @@ const cors = require('cors');
 const crypto = require('crypto');
 const axios = require('axios');
 const QRCode = require('qrcode');
+const sqlite3 = require('sqlite3').verbose();
 
 const app = express();
 app.use(cors());
 app.use(bodyParser.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// ==========================
+// Config
+// ==========================
 const PORT = process.env.PORT || 5000;
 const CHANNEL_ACCESS_TOKEN = process.env.LINE_CHANNEL_ACCESS_TOKEN;
 const CHANNEL_SECRET = process.env.LINE_CHANNEL_SECRET;
-const STORE_USER_ID = process.env.OWNER_USER_ID;
 
-// --------- Queue System Global ---------
-const MAX_QUEUE = 10;
-let queue = Array(MAX_QUEUE).fill(null);
-let currentIndex = 0;
+// ==========================
+// Database (SQLite)
+// ==========================
+const db = new sqlite3.Database('./queue.db');
+
+// ตารางร้าน
+db.run(`
+  CREATE TABLE IF NOT EXISTS stores (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    lineUserId TEXT NOT NULL
+  )
+`);
+
+// ตารางคิว
+db.run(`
+  CREATE TABLE IF NOT EXISTS queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    storeId INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    userId TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(storeId) REFERENCES stores(id)
+  )
+`);
 
 // ==========================
 // Helper: Verify LINE Signature
@@ -49,7 +76,7 @@ app.get("/", (req, res) => {
 // ==========================
 // LINE Webhook Endpoint
 // ==========================
-app.post('/line-webhook', (req, res) => {
+app.post('/line-webhook', async (req, res) => {
   const signature = req.get('x-line-signature');
   const body = JSON.stringify(req.body);
 
@@ -58,9 +85,28 @@ app.post('/line-webhook', (req, res) => {
     return res.status(401).send('Unauthorized');
   }
 
-  res.sendStatus(200);
+  res.sendStatus(200); // ตอบกลับ LINE ทันที
 
-  // --- handle events if needed ---
+  const events = req.body.events || [];
+  for (const event of events) {
+    if (event.type === 'message' && event.message.type === 'text') {
+      const userMessage = event.message.text;
+      const replyText = `สวัสดี! คลิก link เพื่อจองคิว: ${req.protocol}://${req.get('host')}/qrcode/${event.source.userId}`;
+
+      try {
+        await axios.post(
+          'https://api.line.me/v2/bot/message/reply',
+          {
+            replyToken: event.replyToken,
+            messages: [{ type: 'text', text: replyText }]
+          },
+          { headers: { Authorization: `Bearer ${CHANNEL_ACCESS_TOKEN}` } }
+        );
+      } catch (err) {
+        console.error('LINE reply error:', err.message);
+      }
+    }
+  }
 });
 
 // ==========================
@@ -81,69 +127,104 @@ app.get('/qrcode/:userId', async (req, res) => {
 // Customer Booking
 // ==========================
 app.post("/customer/book", async (req, res) => {
-  const { name, userId } = req.body;
-  if (!name || !userId) return res.status(400).send("Missing data");
+  const { name, userId, storeId } = req.body;
+  if (!name || !userId || !storeId) return res.status(400).send("Missing data");
 
-  let index = queue.findIndex(q => q === null);
-  if (index === -1) index = 0;
+  db.run(
+    `INSERT INTO queue (storeId, name, userId) VALUES (?, ?, ?)`,
+    [storeId, name, userId],
+    function(err) {
+      if (err) return res.status(500).send("Database error");
 
-  queue[index] = { name, userId };
+      const queueNumber = this.lastID;
 
-  // แจ้งร้าน
-  try {
-    await axios.post(
-      "https://api.line.me/v2/bot/message/push",
-      {
-        to: STORE_USER_ID,
-        messages: [
-          { type: "text", text: `ลูกค้า ${name} จองคิว #${index+1}` }
-        ]
-      },
-      { headers: { Authorization: `Bearer ${CHANNEL_ACCESS_TOKEN}` } }
-    );
-  } catch (err) {
-    console.error("LINE push error:", err.message);
-  }
+      // แจ้งร้านผ่าน LINE
+      db.get("SELECT lineUserId FROM stores WHERE id = ?", [storeId], async (err, row) => {
+        if (row && row.lineUserId) {
+          try {
+            await axios.post(
+              "https://api.line.me/v2/bot/message/push",
+              {
+                to: row.lineUserId,
+                messages: [
+                  { type: "text", text: `ลูกค้า ${name} จองคิว #${queueNumber}` }
+                ]
+              },
+              { headers: { Authorization: `Bearer ${CHANNEL_ACCESS_TOKEN}` } }
+            );
+          } catch (err) { console.error("LINE push error:", err.message); }
+        }
+      });
 
-  res.send({ queueNumber: index+1 });
+      res.send({ queueNumber });
+    }
+  );
 });
 
 // ==========================
 // Store Next Queue
 // ==========================
 app.post("/store/next", async (req, res) => {
-  const finishedIndex = currentIndex;
-  if (!queue[finishedIndex]) return res.status(400).send("No active queue");
+  const { storeId } = req.body;
+  if (!storeId) return res.status(400).send("Missing storeId");
 
-  const nextIndex = (currentIndex + 1) % MAX_QUEUE;
-  const nextCustomer = queue[nextIndex];
+  // ดึงคิวที่เก่าที่สุดของร้านนี้
+  db.get("SELECT * FROM queue WHERE storeId = ? ORDER BY id ASC LIMIT 1", [storeId], async (err, row) => {
+    if (err) return res.status(500).send("Database error");
+    if (!row) return res.json({ nextQueueId: null });
 
-  if (nextCustomer) {
+    // แจ้งลูกค้า
     try {
       await axios.post(
         "https://api.line.me/v2/bot/message/push",
         {
-          to: nextCustomer.userId,
-          messages: [
-            { type: "text", text: `คิวของคุณถึงแล้ว! โปรดมาที่ร้าน.` }
-          ]
+          to: row.userId,
+          messages: [{ type: "text", text: `คิวของคุณถึงแล้ว! โปรดมาที่ร้าน.` }]
         },
         { headers: { Authorization: `Bearer ${CHANNEL_ACCESS_TOKEN}` } }
       );
     } catch (err) { console.error(err.message); }
-  }
 
-  queue[finishedIndex] = null;
-  currentIndex = nextIndex;
-
-  res.send({ nextQueueIndex: currentIndex+1 });
+    // ลบคิวที่เสร็จแล้ว
+    db.run("DELETE FROM queue WHERE id = ?", [row.id], (err) => {
+      if (err) console.error(err.message);
+      res.json({ nextQueueId: row.id });
+    });
+  });
 });
 
 // ==========================
 // View Queues
 // ==========================
-app.get("/customer/queue", (req, res) => res.json(queue));
-app.get("/store/queue", (req, res) => res.json(queue));
+app.get("/customer/queue", (req, res) => {
+  const storeId = req.query.storeId;
+  if (!storeId) return res.status(400).send("Missing storeId");
+
+  db.all("SELECT * FROM queue WHERE storeId = ? ORDER BY id ASC", [storeId], (err, rows) => {
+    if (err) return res.status(500).send("Database error");
+    res.json(rows);
+  });
+});
+
+app.get("/store/queue", (req, res) => {
+  const storeId = req.query.storeId;
+  if (!storeId) return res.status(400).send("Missing storeId");
+
+  db.all("SELECT * FROM queue WHERE storeId = ? ORDER BY id ASC", [storeId], (err, rows) => {
+    if (err) return res.status(500).send("Database error");
+    res.json(rows);
+  });
+});
+
+// ==========================
+// Get all stores
+// ==========================
+app.get("/stores", (req, res) => {
+  db.all("SELECT * FROM stores ORDER BY id ASC", [], (err, rows) => {
+    if (err) return res.status(500).send("Database error");
+    res.json(rows);
+  });
+});
 
 // ==========================
 // Start Server

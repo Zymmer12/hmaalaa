@@ -1,64 +1,59 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="th">
 <head>
-<meta charset="UTF-8">
-<title>ร้านคิวหม่าล่า</title>
-<link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <title>คิวร้าน</title>
+  <style>
+    body { font-family: Arial; max-width: 600px; margin: auto; padding: 20px; }
+    button { padding: 10px; margin: 5px 0; width: 100%; }
+    ul { list-style: none; padding-left: 0; }
+  </style>
 </head>
 <body>
-<h1>ร้านคิวหม่าล่า - จัดการคิว</h1>
-<button id="nextBtn">คิวถัดไป</button>
-<ul id="queueList" class="store"></ul>
+  <h1>คิวร้าน</h1>
 
-<script>
-const queueList = document.getElementById("queueList");
-const nextBtn = document.getElementById("nextBtn");
+  <label>เลือกร้าน:</label>
+  <select id="storeSelect"></select>
+  <button id="nextBtn">เรียกคิวถัดไป</button>
 
-async function loadQueue() {
-  const res = await fetch("/store/queue");
-  const data = await res.json();
-  queueList.innerHTML = data.map((q,i) => 
-    q ? `<li class="${i===0?'active':''}">#${i+1} ${q.name}</li>` : `<li>#${i+1} ว่าง</li>`).join("");
-}
+  <h2>คิวปัจจุบัน</h2>
+  <ul id="queueList"></ul>
 
-nextBtn.addEventListener("click", async () => {
-  await fetch("/store/next", { method: "POST" });
-  loadQueue();
-});
+  <script>
+    async function loadStores() {
+      const res = await fetch('/stores');
+      const stores = await res.json();
+      const select = document.getElementById('storeSelect');
+      stores.forEach(s => select.innerHTML += `<option value="${s.id}">${s.name}</option>`);
+      loadQueue();
+    }
 
-loadQueue();
-</script>
-</body>
-</html>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>ร้านคิวหม่าล่า</title>
-<link rel="stylesheet" href="style.css">
-</head>
-<body>
-<h1>ร้านคิวหม่าล่า - จัดการคิว</h1>
-<button id="nextBtn">คิวถัดไป</button>
-<ul id="queueList" class="store"></ul>
+    loadStores();
 
-<script>
-const queueList = document.getElementById("queueList");
-const nextBtn = document.getElementById("nextBtn");
+    async function loadQueue() {
+      const storeId = document.getElementById('storeSelect').value;
+      const res = await fetch(`/store/queue?storeId=${storeId}`);
+      const queue = await res.json();
+      const list = document.getElementById('queueList');
+      list.innerHTML = '';
+      queue.forEach(q => list.innerHTML += `<li>#${q.id} ${q.name}</li>`);
+    }
 
-async function loadQueue() {
-  const res = await fetch("/store/queue");
-  const data = await res.json();
-  queueList.innerHTML = data.map((q,i) => 
-    q ? `<li class="${i===0?'active':''}">#${i+1} ${q.name}</li>` : `<li>#${i+1} ว่าง</li>`).join("");
-}
+    document.getElementById('nextBtn').addEventListener('click', async () => {
+      const storeId = document.getElementById('storeSelect').value;
+      const res = await fetch('/store/next', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ storeId })
+      });
+      const data = await res.json();
+      if(data.nextQueueId) alert(`เรียกคิว #${data.nextQueueId}`);
+      loadQueue();
+    });
 
-nextBtn.addEventListener("click", async () => {
-  await fetch("/store/next", { method: "POST" });
-  loadQueue();
-});
+    document.getElementById('storeSelect').addEventListener('change', loadQueue);
 
-loadQueue();
-</script>
+    setInterval(loadQueue, 5000);
+  </script>
 </body>
 </html>
