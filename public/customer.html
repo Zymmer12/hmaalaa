@@ -23,7 +23,6 @@
   <ul id="queueList"></ul>
 
   <script>
-    // รับ userId จาก URL query
     const params = new URLSearchParams(window.location.search);
     const userId = params.get('userId') || 'guest';
 
@@ -32,7 +31,7 @@
       const stores = await res.json();
       const select = document.getElementById('storeSelect');
       stores.forEach(s => select.innerHTML += `<option value="${s.id}">${s.name}</option>`);
-      if(stores.length) loadQueue(stores[0].id);
+      if (stores.length) loadQueue(stores[0].id);
     }
 
     loadStores();
@@ -65,7 +64,6 @@
       loadQueue(e.target.value);
     });
 
-    // อัปเดตคิวทุก 5 วินาที
     setInterval(() => {
       const storeId = document.getElementById('storeSelect').value;
       loadQueue(storeId);
@@ -73,3 +71,60 @@
   </script>
 </body>
 </html>
+
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    max-width: 500px;
+    margin: 40px auto;
+    padding: 20px;
+    background-color: #f7f7f7;
+    color: #333;
+  }
+
+  h1 {
+    text-align: center;
+    color: #2c3e50;
+  }
+
+  label {
+    font-weight: bold;
+    margin-top: 10px;
+    display: block;
+  }
+
+  select, button {
+    padding: 12px;
+    margin: 10px 0;
+    width: 100%;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+    font-size: 16px;
+  }
+
+  button {
+    background-color: #3498db;
+    color: white;
+    border: none;
+    cursor: pointer;
+    transition: background-color 0.3s;
+  }
+
+  button:hover {
+    background-color: #2980b9;
+  }
+
+  ul {
+    list-style: none;
+    padding-left: 0;
+    margin-top: 20px;
+  }
+
+  li {
+    padding: 10px;
+    background-color: #ecf0f1;
+    margin-bottom: 8px;
+    border-radius: 6px;
+    font-size: 16px;
+  }
+</style>

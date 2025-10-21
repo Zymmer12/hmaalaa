@@ -15,7 +15,7 @@
   <label>เลือกร้าน:</label>
   <select id="storeSelect"></select>
 
-  <button id="nextQueueBtn">เรียกคิวถัดไป</button>
+  <button id="nextQueueBtn">คิวถัดไป</button>
 
   <h2>คิวปัจจุบัน</h2>
   <ul id="queueList"></ul>
@@ -31,15 +31,6 @@
 
     loadStores();
 
-    async function loadQueue(storeId) {
-      if(!storeId) storeId = document.getElementById('storeSelect').value;
-      const res = await fetch(`/customer/queue?storeId=${storeId}`);
-      const queue = await res.json();
-      const list = document.getElementById('queueList');
-      list.innerHTML = '';
-      queue.forEach(q => list.innerHTML += `<li>#${q.id} ลูกค้า LINE</li>`);
-    }
-
     document.getElementById('storeSelect').addEventListener('change', e => {
       loadQueue(e.target.value);
     });
@@ -52,11 +43,19 @@
         body: JSON.stringify({ storeId })
       });
       const data = await res.json();
-      if(data.nextQueueId) alert(`เรียกคิวหมายเลข #${data.nextQueueId}`);
+      alert(`เรียกคิวถัดไป: #${data.nextQueueId || 'ไม่มีคิว'}`);
       loadQueue(storeId);
     });
 
-    // อัปเดตคิวทุก 5 วินาที
+    async function loadQueue(storeId) {
+      if(!storeId) storeId = document.getElementById('storeSelect').value;
+      const res = await fetch(`/customer/queue?storeId=${storeId}`);
+      const queue = await res.json();
+      const list = document.getElementById('queueList');
+      list.innerHTML = '';
+      queue.forEach(q => list.innerHTML += `<li>#${q.id} ลูกค้า LINE</li>`);
+    }
+
     setInterval(() => {
       const storeId = document.getElementById('storeSelect').value;
       loadQueue(storeId);
@@ -64,3 +63,61 @@
   </script>
 </body>
 </html>
+
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    max-width: 500px;
+    margin: 40px auto;
+    padding: 20px;
+    background-color: #f2f3f4;
+    color: #333;
+  }
+
+  h1 {
+    text-align: center;
+    color: #34495e;
+  }
+
+  label {
+    font-weight: bold;
+    margin-top: 10px;
+    display: block;
+  }
+
+  select, button {
+    padding: 12px;
+    margin: 10px 0;
+    width: 100%;
+    border-radius: 6px;
+    border: 1px solid #bbb;
+    font-size: 16px;
+  }
+
+  button {
+    background-color: #e67e22;
+    color: white;
+    border: none;
+    cursor: pointer;
+    transition: background-color 0.3s;
+  }
+
+  button:hover {
+    background-color: #d35400;
+  }
+
+  ul {
+    list-style: none;
+    padding-left: 0;
+    margin-top: 20px;
+  }
+
+  li {
+    padding: 10px;
+    background-color: #fdfefe;
+    margin-bottom: 8px;
+    border-radius: 6px;
+    font-size: 16px;
+    border: 1px solid #ddd;
+  }
+</style>

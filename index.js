@@ -1,12 +1,17 @@
+// ==========================
+// Dependencies
+// ==========================
 const express = require('express');
 const bodyParser = require('body-parser');
 const cors = require('cors');
 const sqlite3 = require('sqlite3').verbose();
 const axios = require('axios');
+const path = require('path');
 
 const app = express();
 app.use(cors());
 app.use(bodyParser.json());
+app.use(express.static(path.join(__dirname, 'public')));
 
 const PORT = process.env.PORT || 5000;
 const CHANNEL_ACCESS_TOKEN = process.env.LINE_CHANNEL_ACCESS_TOKEN;
@@ -47,54 +52,65 @@ db.run(`
 `);
 
 // ==========================
+// Landing Page
+// ==========================
+app.get('/', (req, res) => {
+  res.send(`
+    <h1>ระบบจองคิว</h1>
+    <ul>
+      <li><a href="/customer.html">ลูกค้า</a></li>
+      <li><a href="/store.html">ร้าน</a></li>
+    </ul>
+  `);
+});
+
+// ==========================
 // LINE Webhook
 // ==========================
 app.post('/line-webhook', (req, res) => {
-  // ตอบ LINE ทันทีเพื่อหลีกเลี่ยง timeout
-  res.sendStatus(200);
+  res.sendStatus(200); // ตอบ LINE ทันที
 
   const events = req.body.events || [];
-  events.forEach(async (event) => {
-    const userId = event.source.userId;
-    const storeId = 1; // เลือกร้านหลัก ถ้ามีหลายร้านต้อง map ให้ถูก
+  (async () => {
+    for (const event of events) {
+      const userId = event.source.userId;
 
-    // บันทึก userId
-    db.run(
-      `INSERT OR IGNORE INTO users (userId, storeId) VALUES (?, ?)`,
-      [userId, storeId],
-      (err) => { if (err) console.error(err); }
-    );
-
-    try {
+      // ถ้า follow ให้บันทึก userId และ storeId เริ่มต้น (1) หรือ map จริง
       if (event.type === 'follow') {
-        // ส่ง push เมื่อผู้ใช้แอดเพื่อน
-        await axios.post(
-          'https://api.line.me/v2/bot/message/push',
-          {
-            to: userId,
-            messages: [
-              { type: 'text', text: 'สวัสดี! คลิกเพื่อจองคิว: https://hmaalaa.vercel.app/customer.html' }
-            ]
-          },
-          { headers: { Authorization: `Bearer ${CHANNEL_ACCESS_TOKEN}` } }
-        );
-      } else if (event.type === 'message' && event.message.type === 'text') {
-        // ตอบข้อความปกติด้วย reply
-        await axios.post(
-          'https://api.line.me/v2/bot/message/reply',
-          {
-            replyToken: event.replyToken,
-            messages: [
-              { type: 'text', text: 'สวัสดี! คลิกเพื่อจองคิว: https://hmaalaa.vercel.app/customer.html' }
-            ]
-          },
-          { headers: { Authorization: `Bearer ${CHANNEL_ACCESS_TOKEN}` } }
-        );
+        const storeId = 1; // ถ้า multi-store ต้อง map ให้ถูก
+        db.run(`INSERT OR IGNORE INTO users (userId, storeId) VALUES (?, ?)`, [userId, storeId]);
+
+        try {
+          await axios.post(
+            'https://api.line.me/v2/bot/message/push',
+            {
+              to: userId,
+              messages: [
+                { type: 'text', text: 'สวัสดี! คลิกเพื่อจองคิว: https://hmaalaa.vercel.app/customer.html' }
+              ]
+            },
+            { headers: { Authorization: `Bearer ${CHANNEL_ACCESS_TOKEN}` } }
+          );
+        } catch (err) { console.error(err.message); }
       }
-    } catch (err) {
-      console.error('LINE webhook async error:', err.message);
+
+      // ตอบข้อความปกติด้วย link จอง
+      if (event.type === 'message' && event.message.type === 'text') {
+        try {
+          await axios.post(
+            'https://api.line.me/v2/bot/message/reply',
+            {
+              replyToken: event.replyToken,
+              messages: [
+                { type: 'text', text: 'สวัสดี! คลิกเพื่อจองคิว: https://hmaalaa.vercel.app/customer.html' }
+              ]
+            },
+            { headers: { Authorization: `Bearer ${CHANNEL_ACCESS_TOKEN}` } }
+          );
+        } catch (err) { console.error(err.message); }
+      }
     }
-  });
+  })();
 });
 
 // ==========================
