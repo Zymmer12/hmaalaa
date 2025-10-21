@@ -5,7 +5,7 @@
   <title>จองคิว</title>
   <style>
     body { font-family: Arial; max-width: 600px; margin: auto; padding: 20px; }
-    input, select, button { padding: 10px; margin: 5px 0; width: 100%; }
+    select, button { padding: 10px; margin: 5px 0; width: 100%; }
     ul { list-style: none; padding-left: 0; }
   </style>
 </head>
@@ -16,8 +16,6 @@
   <select id="storeSelect"></select>
 
   <form id="bookingForm">
-    <input type="text" id="name" placeholder="ชื่อของคุณ" required />
-    <input type="hidden" id="userId" />
     <button type="submit">จองคิว</button>
   </form>
 
@@ -25,28 +23,28 @@
   <ul id="queueList"></ul>
 
   <script>
+    // รับ userId จาก URL query
     const params = new URLSearchParams(window.location.search);
     const userId = params.get('userId') || 'guest';
-    document.getElementById('userId').value = userId;
 
     async function loadStores() {
       const res = await fetch('/stores');
       const stores = await res.json();
       const select = document.getElementById('storeSelect');
       stores.forEach(s => select.innerHTML += `<option value="${s.id}">${s.name}</option>`);
+      if(stores.length) loadQueue(stores[0].id);
     }
 
     loadStores();
 
     document.getElementById('bookingForm').addEventListener('submit', async e => {
       e.preventDefault();
-      const name = document.getElementById('name').value;
       const storeId = document.getElementById('storeSelect').value;
 
       const res = await fetch('/customer/book', {
         method: 'POST',
         headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ name, userId, storeId })
+        body: JSON.stringify({ storeId, userId })
       });
 
       const data = await res.json();
@@ -60,13 +58,14 @@
       const queue = await res.json();
       const list = document.getElementById('queueList');
       list.innerHTML = '';
-      queue.forEach(q => list.innerHTML += `<li>#${q.id} ${q.name}</li>`);
+      queue.forEach(q => list.innerHTML += `<li>#${q.id} ลูกค้า LINE</li>`);
     }
 
     document.getElementById('storeSelect').addEventListener('change', e => {
       loadQueue(e.target.value);
     });
 
+    // อัปเดตคิวทุก 5 วินาที
     setInterval(() => {
       const storeId = document.getElementById('storeSelect').value;
       loadQueue(storeId);

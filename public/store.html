@@ -2,19 +2,20 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <title>คิวร้าน</title>
+  <title>ร้านจัดการคิว</title>
   <style>
     body { font-family: Arial; max-width: 600px; margin: auto; padding: 20px; }
-    button { padding: 10px; margin: 5px 0; width: 100%; }
+    select, button { padding: 10px; margin: 5px 0; width: 100%; }
     ul { list-style: none; padding-left: 0; }
   </style>
 </head>
 <body>
-  <h1>คิวร้าน</h1>
+  <h1>จัดการคิวร้าน</h1>
 
   <label>เลือกร้าน:</label>
   <select id="storeSelect"></select>
-  <button id="nextBtn">เรียกคิวถัดไป</button>
+
+  <button id="nextQueueBtn">เรียกคิวถัดไป</button>
 
   <h2>คิวปัจจุบัน</h2>
   <ul id="queueList"></ul>
@@ -25,21 +26,25 @@
       const stores = await res.json();
       const select = document.getElementById('storeSelect');
       stores.forEach(s => select.innerHTML += `<option value="${s.id}">${s.name}</option>`);
-      loadQueue();
+      if(stores.length) loadQueue(stores[0].id);
     }
 
     loadStores();
 
-    async function loadQueue() {
-      const storeId = document.getElementById('storeSelect').value;
-      const res = await fetch(`/store/queue?storeId=${storeId}`);
+    async function loadQueue(storeId) {
+      if(!storeId) storeId = document.getElementById('storeSelect').value;
+      const res = await fetch(`/customer/queue?storeId=${storeId}`);
       const queue = await res.json();
       const list = document.getElementById('queueList');
       list.innerHTML = '';
-      queue.forEach(q => list.innerHTML += `<li>#${q.id} ${q.name}</li>`);
+      queue.forEach(q => list.innerHTML += `<li>#${q.id} ลูกค้า LINE</li>`);
     }
 
-    document.getElementById('nextBtn').addEventListener('click', async () => {
+    document.getElementById('storeSelect').addEventListener('change', e => {
+      loadQueue(e.target.value);
+    });
+
+    document.getElementById('nextQueueBtn').addEventListener('click', async () => {
       const storeId = document.getElementById('storeSelect').value;
       const res = await fetch('/store/next', {
         method: 'POST',
@@ -47,13 +52,15 @@
         body: JSON.stringify({ storeId })
       });
       const data = await res.json();
-      if(data.nextQueueId) alert(`เรียกคิว #${data.nextQueueId}`);
-      loadQueue();
+      if(data.nextQueueId) alert(`เรียกคิวหมายเลข #${data.nextQueueId}`);
+      loadQueue(storeId);
     });
 
-    document.getElementById('storeSelect').addEventListener('change', loadQueue);
-
-    setInterval(loadQueue, 5000);
+    // อัปเดตคิวทุก 5 วินาที
+    setInterval(() => {
+      const storeId = document.getElementById('storeSelect').value;
+      loadQueue(storeId);
+    }, 5000);
   </script>
 </body>
 </html>
