@@ -96,3 +96,40 @@ form {
     padding: 8px;
   }
 }
+/* Landing Page custom */
+.landing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  gap: 20px;
+  background: #fff7f0;
+}
+.landing h1 {
+  color: #d23f31;
+  font-size: 36px;
+}
+.landing ul {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  gap: 20px;
+}
+.landing ul li a {
+  padding: 15px 30px;
+  background-color: #d23f31;
+  color: white;
+  text-decoration: none;
+  font-weight: bold;
+  border-radius: 10px;
+  transition: 0.2s;
+}
+.landing ul li a:hover {
+  background-color: #b73228;
+}
+@media (max-width: 500px) {
+  .landing h1 { font-size: 28px; text-align: center; }
+  .landing ul { flex-direction: column; gap: 10px; }
+  .landing ul li a { padding: 12px 20px; font-size: 16px; }
+}
